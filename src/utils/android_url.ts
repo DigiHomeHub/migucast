@@ -10,10 +10,19 @@ import { enableH265, enableHdr } from "../config.js";
 import { delay } from "./channel_list.js";
 import { getStringMd5 } from "./crypto_utils.js";
 import type { AndroidUrlResult } from "../types/index.js";
+import type { PlaybackResponse } from "../api/schemas.js";
 import { fetchPlaybackUrl, fetchPlaybackUrl720p } from "../api/migu_client.js";
 
 const clientId = getStringMd5(Date.now().toString());
 const MIGU_PLAY_BASE = "https://play.miguvideo.com";
+
+function logPlaybackRejection(respData: PlaybackResponse): void {
+  if (respData.rid === "BLACK_APP_OR_TERMINAL") {
+    logger.error(
+      "Playback API rejected current client identifier (BLACK_APP_OR_TERMINAL); inspect AppVersion or request headers",
+    );
+  }
+}
 
 function toAbsolutePlaybackUrl(
   url: string,
@@ -74,13 +83,14 @@ async function getAndroidUrl(
   }
 
   logger.trace(respData);
+  logPlaybackRejection(respData);
   const url = respData.body?.urlInfo?.url;
 
   if (!url) {
     return { url: "", rateType: 0, content: respData };
   }
 
-  pid = respData.body?.content?.contId ?? pid;
+  pid = respData.body?.content?.contId || pid;
 
   const resUrl = getDdCalcuUrl(url, pid, "android", rateType, userId);
   const finalRateType = respData.body?.urlInfo?.rateType;
@@ -104,6 +114,7 @@ async function getAndroidUrl720p(pid: string): Promise<AndroidUrlResult> {
     return { url: "", rateType: 0, content: null };
   }
   logger.trace(respData);
+  logPlaybackRejection(respData);
 
   const url = respData.body?.urlInfo?.url;
 
@@ -112,7 +123,7 @@ async function getAndroidUrl720p(pid: string): Promise<AndroidUrlResult> {
   }
 
   const finalRateType = respData.body?.urlInfo?.rateType;
-  pid = respData.body?.content?.contId ?? pid;
+  pid = respData.body?.content?.contId || pid;
 
   const resUrl = getDdCalcuUrl720p(url, pid);
 

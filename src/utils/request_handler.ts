@@ -260,7 +260,7 @@ async function channel(
 
   let resObj: AndroidUrlResult;
   try {
-    if (rateType >= 3 && (urlUserId === "" || urlToken === "")) {
+    if (rateType >= 3 && (!urlUserId || !urlToken)) {
       resObj = await getAndroidUrl720p(pid);
     } else {
       resObj = await getAndroidUrl(urlUserId, urlToken, pid, rateType);

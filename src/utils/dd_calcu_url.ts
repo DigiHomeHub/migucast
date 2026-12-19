@@ -11,12 +11,12 @@ import type { ClientType } from "../types/index.js";
 
 interface PlatformConfig {
   keys: string;
-  words: string[];
+  readonly words: readonly string[];
   thirdReplaceIndex: number;
   suffix: string;
 }
 
-const list: Record<ClientType, PlatformConfig> = {
+const list: Readonly<Record<ClientType, Readonly<PlatformConfig>>> = {
   h5: {
     keys: "yzwxcdabgh",
     words: ["", "y", "0", "w"],
@@ -100,21 +100,20 @@ function getDdCalcu(
     return "";
   }
 
+  const keys = list[clientType].keys;
+  const words = [...list[clientType].words];
+  const thirdReplaceIndex = list[clientType].thirdReplaceIndex;
+
   const id = urlUserId || userId || process.env.USERID || "";
   if (id) {
     const charIndex = id[7];
     if (charIndex !== undefined) {
       const words1 = list.android.keys[Number(charIndex)];
       if (words1 !== undefined) {
-        list.android.words[0] = words1;
-        list.h5.words[0] = words1;
+        words[0] = words1;
       }
     }
   }
-
-  const keys = list[clientType].keys;
-  const words = [...list[clientType].words];
-  const thirdReplaceIndex = list[clientType].thirdReplaceIndex;
 
   if (clientType === "android" && rateType === "2") {
     words[0] = "v";

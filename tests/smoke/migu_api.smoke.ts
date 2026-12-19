@@ -9,6 +9,10 @@
 import { describe, it, expect } from "vitest";
 import { fetchUrl } from "../../src/utils/net.js";
 import {
+  fetchPlaybackUrl,
+  fetchPlaybackUrl720p,
+} from "../../src/api/migu_client.js";
+import {
   CategoryListResponseSchema,
   CategoryDetailResponseSchema,
   PlaybackResponseSchema,
@@ -87,39 +91,14 @@ describe("Migu API smoke tests", () => {
   });
 
   describe("Playback URL API (play.miguvideo.com)", () => {
+    const CCTV1_PID = "608807420";
+
     it(
-      "anonymous 720p — returns a valid playback response",
+      "fetchPlaybackUrl720p — returns a valid playback URL for CCTV-1",
       async () => {
-        const { getStringMd5 } =
-          await import("../../src/utils/crypto_utils.js");
-        const timestamp = Math.round(Date.now()).toString();
-        const pid = "641886683";
-        const appVersion = "2600034600";
-        const str = timestamp + pid + appVersion.substring(0, 8);
-        const md5 = getStringMd5(str);
-
-        const salt =
-          String(Math.floor(Math.random() * 1000000)).padStart(6, "0") + "25";
-        const suffix =
-          "2cac4f2c6c3346a5b34e085725ef7e33migu" + salt.substring(0, 4);
-        const sign = getStringMd5(md5 + suffix);
-        const clientId = getStringMd5(Date.now().toString());
-
-        const url =
-          `https://play.miguvideo.com/playurl/v1/play/playurl` +
-          `?sign=${sign}&rateType=3&contId=${pid}` +
-          `&timestamp=${timestamp}&salt=${salt}` +
-          `&flvEnable=true&super4k=true`;
-
-        const raw = await fetchUrl(url, {
-          headers: {
-            AppVersion: appVersion,
-            TerminalId: "android",
-            "X-UP-CLIENT-CHANNEL-ID": appVersion + "-99000-201600010010028",
-            ClientId: clientId,
-          },
-        });
+        const raw = await fetchPlaybackUrl720p(CCTV1_PID);
         expect(raw).toBeDefined();
+        expect(raw?.rid).not.toBe("BLACK_APP_OR_TERMINAL");
 
         const parsed = PlaybackResponseSchema.safeParse(raw);
         if (!parsed.success) {
@@ -133,6 +112,31 @@ describe("Migu API smoke tests", () => {
           );
         }
         expect(parsed.success).toBe(true);
+        expect(parsed.data!.body?.urlInfo?.url).toBeTruthy();
+      },
+      SMOKE_TIMEOUT,
+    );
+
+    it(
+      "fetchPlaybackUrl — returns a valid playback URL for CCTV-1",
+      async () => {
+        const raw = await fetchPlaybackUrl(CCTV1_PID, 2);
+        expect(raw).toBeDefined();
+        expect(raw?.rid).not.toBe("BLACK_APP_OR_TERMINAL");
+
+        const parsed = PlaybackResponseSchema.safeParse(raw);
+        if (!parsed.success) {
+          console.error(
+            "[SMOKE] PlaybackResponseSchema validation failed:",
+            JSON.stringify(parsed.error.issues, null, 2),
+          );
+          console.error(
+            "[SMOKE] Raw response snippet:",
+            JSON.stringify(raw, null, 2).substring(0, 500),
+          );
+        }
+        expect(parsed.success).toBe(true);
+        expect(parsed.data!.body?.urlInfo?.url).toBeTruthy();
       },
       SMOKE_TIMEOUT,
     );
