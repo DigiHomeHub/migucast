@@ -107,7 +107,11 @@ function httpGet(url: string): Promise<{
 function httpRequest(
   url: string,
   method: string,
-): Promise<{ statusCode: number; body: string }> {
+): Promise<{
+  statusCode: number;
+  headers: http.IncomingHttpHeaders;
+  body: string;
+}> {
   return new Promise((resolve, reject) => {
     const req = http.request(url, { method }, (res) => {
       let body = "";
@@ -115,7 +119,11 @@ function httpRequest(
         body += chunk.toString();
       });
       res.on("end", () => {
-        resolve({ statusCode: res.statusCode ?? 0, body });
+        resolve({
+          statusCode: res.statusCode ?? 0,
+          headers: res.headers,
+          body,
+        });
       });
     });
     req.on("error", reject);
@@ -162,9 +170,30 @@ describe("app integration", () => {
     expect(res.body).toContain("EXTM3U");
   });
 
-  it("rejects non-GET requests", async () => {
+  it("rejects non-GET/HEAD requests", async () => {
     const res = await httpRequest(`${baseURL}/`, "POST");
     expect(res.statusCode).toBe(200);
     expect(res.body).toContain("GET");
+  });
+
+  it("handles HEAD / with 200 and empty body", async () => {
+    const res = await httpRequest(`${baseURL}/`, "HEAD");
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["content-type"]).toContain("text/plain");
+    expect(res.body).toBe("");
+  });
+
+  it("handles HEAD /m3u with 200, content-disposition, and empty body", async () => {
+    const res = await httpRequest(`${baseURL}/m3u`, "HEAD");
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["content-disposition"]).toContain("playlist.m3u");
+    expect(res.body).toBe("");
+  });
+
+  it("handles HEAD /12345 with 302, location header, and empty body", async () => {
+    const res = await httpRequest(`${baseURL}/12345`, "HEAD");
+    expect(res.statusCode).toBe(302);
+    expect(res.headers.location).toBe("http://stream.example.com/live");
+    expect(res.body).toBe("");
   });
 });

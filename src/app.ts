@@ -157,12 +157,12 @@ export function createRequestHandler(deps: {
 
         logger.info("Request URL: " + url);
 
-        if (method !== "GET") {
+        if (method !== "GET" && method !== "HEAD") {
           res.writeHead(200, {
             "Content-Type": "application/json;charset=UTF-8",
           });
           res.end(JSON.stringify({ data: "Please use GET request" }));
-          logger.error(`Non-GET request received: ${method}`);
+          logger.error(`Non-GET/HEAD request received: ${method}`);
           return;
         }
 

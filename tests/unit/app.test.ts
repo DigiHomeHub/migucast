@@ -265,11 +265,64 @@ describe("createRequestHandler", () => {
     });
   });
 
-  it("rejects non-GET requests", async () => {
+  it("rejects non-GET/HEAD requests", async () => {
     const { req, res } = createMockReqRes("POST", "/");
     handler(req, res);
     await vi.waitFor(() => {
       expect(res.end).toHaveBeenCalledWith(expect.stringContaining("GET"));
+    });
+  });
+
+  it("handles HEAD / with 200 and Content-Type header", async () => {
+    const { req, res } = createMockReqRes("HEAD", "/", { host: "localhost" });
+    handler(req, res);
+    await vi.waitFor(() => {
+      expect(mockServePlaylist).toHaveBeenCalledWith(
+        "/",
+        expect.any(Object),
+        "defaultUser",
+        "defaultToken",
+      );
+      expect(res.setHeader).toHaveBeenCalledWith(
+        "Content-Type",
+        "text/plain;charset=UTF-8",
+      );
+      expect(res.statusCode).toBe(200);
+      expect(res.end).toHaveBeenCalled();
+    });
+  });
+
+  it("handles HEAD /m3u with 200 and content-disposition header", async () => {
+    const { req, res } = createMockReqRes("HEAD", "/m3u", {
+      host: "localhost",
+    });
+    handler(req, res);
+    await vi.waitFor(() => {
+      expect(res.setHeader).toHaveBeenCalledWith(
+        "content-disposition",
+        expect.stringContaining("playlist.m3u"),
+      );
+      expect(res.statusCode).toBe(200);
+      expect(res.end).toHaveBeenCalled();
+    });
+  });
+
+  it("handles HEAD /12345 with 302 and location header", async () => {
+    const { req, res } = createMockReqRes("HEAD", "/12345");
+    handler(req, res);
+    await vi.waitFor(() => {
+      expect(mockChannel).toHaveBeenCalledWith(
+        "/12345",
+        "defaultUser",
+        "defaultToken",
+      );
+      expect(res.writeHead).toHaveBeenCalledWith(
+        302,
+        expect.objectContaining({
+          location: "http://stream.example.com/live",
+        }),
+      );
+      expect(res.end).toHaveBeenCalledWith();
     });
   });
 
