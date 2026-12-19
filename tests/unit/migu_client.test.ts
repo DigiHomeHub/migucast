@@ -177,31 +177,28 @@ describe("migu_client", () => {
       expect(opts.headers.UserToken).toBeUndefined();
     });
 
-    it("skips appCode for excluded pids (641886683)", async () => {
-      mockFetchUrl.mockResolvedValueOnce(undefined);
-      await fetchPlaybackUrl("641886683", 3);
-      const opts = mockFetchUrl.mock.calls[0]![1] as {
-        headers: Record<string, string>;
-      };
-      expect(opts.headers.appCode).toBeUndefined();
-    });
-
-    it("skips appCode for excluded pids (641886773)", async () => {
-      mockFetchUrl.mockResolvedValueOnce(undefined);
-      await fetchPlaybackUrl("641886773", 3);
-      const opts = mockFetchUrl.mock.calls[0]![1] as {
-        headers: Record<string, string>;
-      };
-      expect(opts.headers.appCode).toBeUndefined();
-    });
-
-    it("includes appCode for normal pids", async () => {
+    it("omits appCode header for all pids and sends string AppVersion", async () => {
       mockFetchUrl.mockResolvedValueOnce(undefined);
       await fetchPlaybackUrl("pid999", 3);
-      const opts = mockFetchUrl.mock.calls[0]![1] as {
+      const normalOpts = mockFetchUrl.mock.calls[0]![1] as {
         headers: Record<string, string>;
       };
-      expect(opts.headers.appCode).toBe("miguvideo_default_android");
+      expect(normalOpts.headers.appCode).toBeUndefined();
+      expect(normalOpts.headers.AppVersion).toBe("2600037000");
+
+      mockFetchUrl.mockResolvedValueOnce(undefined);
+      await fetchPlaybackUrl("641886683", 3);
+      const specialOpts1 = mockFetchUrl.mock.calls[1]![1] as {
+        headers: Record<string, string>;
+      };
+      expect(specialOpts1.headers.appCode).toBeUndefined();
+
+      mockFetchUrl.mockResolvedValueOnce(undefined);
+      await fetchPlaybackUrl("641886773", 3);
+      const specialOpts2 = mockFetchUrl.mock.calls[2]![1] as {
+        headers: Record<string, string>;
+      };
+      expect(specialOpts2.headers.appCode).toBeUndefined();
     });
 
     it("adds HDR params when enableHdr is true", async () => {
@@ -220,11 +217,22 @@ describe("migu_client", () => {
       expect(url).toContain("h265N=true");
     });
 
-    it("adds ott param when rateType is 9", async () => {
+    it("requests 4K (rateType=9) without ott=true while preserving super4k and HDR/H265 flags", async () => {
       mockFetchUrl.mockResolvedValueOnce(undefined);
-      await fetchPlaybackUrl("pid123", 9);
+      await fetchPlaybackUrl("pid123", 9, {
+        enableHdr: true,
+        enableH265: true,
+      });
       const url = mockFetchUrl.mock.calls[0]![0];
-      expect(url).toContain("ott=true");
+      const parsedUrl = new URL(url);
+      expect(parsedUrl.searchParams.get("rateType")).toBe("9");
+      expect(parsedUrl.searchParams.get("super4k")).toBe("true");
+      expect(parsedUrl.searchParams.get("flvEnable")).toBe("true");
+      expect(parsedUrl.searchParams.get("ott")).toBeNull();
+      expect(parsedUrl.searchParams.get("h265N")).toBe("true");
+      expect(parsedUrl.searchParams.get("4kvivid")).toBe("true");
+      expect(parsedUrl.searchParams.get("2Kvivid")).toBe("true");
+      expect(parsedUrl.searchParams.get("vivid")).toBe("2");
     });
 
     it("does not add ott param for other rateTypes", async () => {
@@ -266,13 +274,20 @@ describe("migu_client", () => {
       expect(opts.headers.ClientId!.length).toBeGreaterThan(0);
     });
 
-    it("skips appCode for excluded pids", async () => {
+    it("omits appCode header for all pids", async () => {
       mockFetchUrl.mockResolvedValueOnce(undefined);
-      await fetchPlaybackUrl720p("641886683");
-      const opts = mockFetchUrl.mock.calls[0]![1] as {
+      await fetchPlaybackUrl720p("pid999");
+      const normalOpts = mockFetchUrl.mock.calls[0]![1] as {
         headers: Record<string, string>;
       };
-      expect(opts.headers.appCode).toBeUndefined();
+      expect(normalOpts.headers.appCode).toBeUndefined();
+
+      mockFetchUrl.mockResolvedValueOnce(undefined);
+      await fetchPlaybackUrl720p("641886683");
+      const specialOpts = mockFetchUrl.mock.calls[1]![1] as {
+        headers: Record<string, string>;
+      };
+      expect(specialOpts.headers.appCode).toBeUndefined();
     });
 
     it("includes HDR and H265 params", async () => {

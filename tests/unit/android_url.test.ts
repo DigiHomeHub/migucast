@@ -46,6 +46,10 @@ import {
   fetchPlaybackUrl720p,
 } from "../../src/api/migu_client.js";
 import {
+  getDdCalcuUrl,
+  getDdCalcuUrl720p,
+} from "../../src/utils/dd_calcu_url.js";
+import {
   getAndroidUrl,
   getAndroidUrl720p,
   resolveRedirectUrl,
@@ -55,6 +59,8 @@ import { logger } from "../../src/logger.js";
 
 const mockFetchPlaybackUrl = vi.mocked(fetchPlaybackUrl);
 const mockFetchPlaybackUrl720p = vi.mocked(fetchPlaybackUrl720p);
+const mockGetDdCalcuUrl = vi.mocked(getDdCalcuUrl);
+const mockGetDdCalcuUrl720p = vi.mocked(getDdCalcuUrl720p);
 const mockLogger = vi.mocked(logger);
 
 beforeEach(() => {
@@ -149,6 +155,104 @@ describe("android_url", () => {
       expect(mockFetchPlaybackUrl).toHaveBeenCalledTimes(3);
       expect(result.rateType).toBe(3);
     });
+
+    it("logs error and returns empty url on BLACK_APP_OR_TERMINAL rejection", async () => {
+      const rejectedResp = {
+        rid: "BLACK_APP_OR_TERMINAL",
+        message: "client rejected",
+        body: {},
+      };
+      mockFetchPlaybackUrl.mockResolvedValueOnce(rejectedResp);
+
+      const result = await getAndroidUrl("user1", "token1", "pid1", 4);
+
+      expect(result).toEqual({ url: "", rateType: 0, content: rejectedResp });
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        expect.stringContaining("BLACK_APP_OR_TERMINAL"),
+      );
+    });
+
+    it("returns signed 4K URL when rateType=9 succeeds", async () => {
+      const okResp = {
+        rid: "0",
+        body: {
+          urlInfo: {
+            url: "http://play.example.com/live4k?puData=abc",
+            rateType: "9",
+          },
+          content: { contId: "pid4k" },
+        },
+      };
+      mockFetchPlaybackUrl.mockResolvedValueOnce(okResp);
+
+      const result = await getAndroidUrl("user1", "token1", "pid4k", 9);
+
+      expect(mockFetchPlaybackUrl).toHaveBeenCalledWith(
+        "pid4k",
+        9,
+        expect.objectContaining({ userId: "user1", token: "token1" }),
+      );
+      expect(result.rateType).toBe(9);
+      expect(result.url).toContain("&ddCalcu=mocked");
+      expect(result.content).toEqual(okResp);
+    });
+
+    it("downgrades cleanly from rateType=9 on TIPS_NEED_MEMBER", async () => {
+      mockFetchPlaybackUrl
+        .mockResolvedValueOnce({
+          rid: "TIPS_NEED_MEMBER",
+          body: { urlInfo: { rateType: "9" } },
+        })
+        .mockResolvedValueOnce({
+          rid: "0",
+          body: {
+            urlInfo: {
+              url: "http://play.example.com/live1080?puData=abc",
+              rateType: "4",
+            },
+            content: { contId: "pid4k" },
+          },
+        });
+
+      const result = await getAndroidUrl("user1", "token1", "pid4k", 9);
+
+      expect(mockFetchPlaybackUrl).toHaveBeenNthCalledWith(
+        1,
+        "pid4k",
+        9,
+        expect.any(Object),
+      );
+      expect(mockFetchPlaybackUrl).toHaveBeenNthCalledWith(
+        2,
+        "pid4k",
+        4,
+        expect.any(Object),
+      );
+      expect(result.rateType).toBe(4);
+      expect(result.url).toContain("&ddCalcu=mocked");
+    });
+
+    it("falls back to input pid when content.contId is an empty string", async () => {
+      mockFetchPlaybackUrl.mockResolvedValueOnce({
+        body: {
+          urlInfo: {
+            url: "http://play.example.com/live?puData=abc",
+            rateType: "4",
+          },
+          content: { contId: "" },
+        },
+      });
+
+      await getAndroidUrl("user1", "token1", "fallbackPid", 4);
+
+      expect(mockGetDdCalcuUrl).toHaveBeenCalledWith(
+        "http://play.example.com/live?puData=abc",
+        "fallbackPid",
+        "android",
+        4,
+        "user1",
+      );
+    });
   });
 
   describe("getAndroidUrl720p", () => {
@@ -183,6 +287,41 @@ describe("android_url", () => {
 
       const result = await getAndroidUrl720p("pid1");
       expect(result).toEqual({ url: "", rateType: 0, content: null });
+    });
+
+    it("logs error and returns empty url on BLACK_APP_OR_TERMINAL rejection", async () => {
+      const rejectedResp = {
+        rid: "BLACK_APP_OR_TERMINAL",
+        message: "client rejected",
+        body: {},
+      };
+      mockFetchPlaybackUrl720p.mockResolvedValueOnce(rejectedResp);
+
+      const result = await getAndroidUrl720p("pid1");
+
+      expect(result).toEqual({ url: "", rateType: 0, content: rejectedResp });
+      expect(mockLogger.error).toHaveBeenCalledWith(
+        expect.stringContaining("BLACK_APP_OR_TERMINAL"),
+      );
+    });
+
+    it("falls back to input pid when content.contId is an empty string", async () => {
+      mockFetchPlaybackUrl720p.mockResolvedValueOnce({
+        body: {
+          urlInfo: {
+            url: "http://play.example.com/live?puData=abc",
+            rateType: "3",
+          },
+          content: { contId: "" },
+        },
+      });
+
+      await getAndroidUrl720p("fallbackPid720");
+
+      expect(mockGetDdCalcuUrl720p).toHaveBeenCalledWith(
+        "http://play.example.com/live?puData=abc",
+        "fallbackPid720",
+      );
     });
   });
 

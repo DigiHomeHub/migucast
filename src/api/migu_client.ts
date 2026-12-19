@@ -141,6 +141,39 @@ export async function fetchCategoryDetail(
 // 3. Authenticated playback URL
 // ---------------------------------------------------------------------------
 
+interface PlaybackQueryInput {
+  sign: string;
+  rateType: number;
+  pid: string;
+  timestamp: number | string;
+  salt: number | string;
+  enableHdr?: boolean;
+  enableH265?: boolean;
+}
+
+function buildPlaybackQueryParams(input: PlaybackQueryInput): string {
+  const params = new URLSearchParams({
+    sign: input.sign,
+    rateType: String(input.rateType),
+    contId: input.pid,
+    timestamp: String(input.timestamp),
+    salt: String(input.salt),
+    flvEnable: "true",
+    super4k: "true",
+  });
+
+  if (input.enableH265) {
+    params.set("h265N", "true");
+  }
+  if (input.enableHdr) {
+    params.set("4kvivid", "true");
+    params.set("2Kvivid", "true");
+    params.set("vivid", "2");
+  }
+
+  return params.toString();
+}
+
 export interface PlaybackUrlOptions {
   userId?: string;
   token?: string;
@@ -156,15 +189,11 @@ export async function fetchPlaybackUrl(
 ): Promise<PlaybackResponse | undefined> {
   const timestamp = Date.now();
   const appVersion = "26000370";
-  const headers: Record<string, string | number> = {
-    AppVersion: 2600037000,
+  const headers: Record<string, string> = {
+    AppVersion: "2600037000",
     TerminalId: "android",
     "X-UP-CLIENT-CHANNEL-ID": "2600037000-99000-200300220100002",
   };
-
-  if (pid !== "641886683" && pid !== "641886773") {
-    headers["appCode"] = "miguvideo_default_android";
-  }
 
   if (rateType !== 2 && opts.userId && opts.token) {
     headers.UserId = opts.userId;
@@ -175,40 +204,19 @@ export async function fetchPlaybackUrl(
   const md5 = getStringMd5(str);
   const result = getAuthenticatedSaltAndSign(md5);
 
-  let hdrParam = "";
-  if (opts.enableHdr) {
-    hdrParam = "&4kvivid=true&2Kvivid=true&vivid=2";
-  }
-  let h265Param = "";
-  if (opts.enableH265) {
-    h265Param = "&h265N=true";
-  }
+  const query = buildPlaybackQueryParams({
+    sign: result.sign,
+    rateType,
+    pid,
+    timestamp,
+    salt: result.salt,
+    enableHdr: opts.enableHdr,
+    enableH265: opts.enableH265,
+  });
 
-  const params =
-    "?sign=" +
-    result.sign +
-    "&rateType=" +
-    rateType +
-    "&contId=" +
-    pid +
-    "&timestamp=" +
-    timestamp +
-    "&salt=" +
-    result.salt +
-    "&flvEnable=true&super4k=true" +
-    (rateType === 9 ? "&ott=true" : "") +
-    h265Param +
-    hdrParam;
-
-  const url = `${MIGU_PLAY_BASE}/playurl/v1/play/playurl${params}`;
+  const url = `${MIGU_PLAY_BASE}/playurl/v1/play/playurl?${query}`;
   logger.trace(`[migu_client] fetchPlaybackUrl: ${url}`);
-  const raw = await fetchUrl(
-    url,
-    {
-      headers: headers as Record<string, string>,
-    },
-    timeout,
-  );
+  const raw = await fetchUrl(url, { headers }, timeout);
   return validateOrFallback(raw, PlaybackResponseSchema, "fetchPlaybackUrl");
 }
 
@@ -237,34 +245,17 @@ export async function fetchPlaybackUrl720p(
     ClientId: persistentClientId ?? clientId,
   };
 
-  if (pid !== "641886683" && pid !== "641886773") {
-    headers["appCode"] = "miguvideo_default_android";
-  }
+  const query = buildPlaybackQueryParams({
+    sign,
+    rateType: 3,
+    pid,
+    timestamp,
+    salt,
+    enableHdr: opts.enableHdr,
+    enableH265: opts.enableH265,
+  });
 
-  let hdrParam = "";
-  if (opts.enableHdr) {
-    hdrParam = "&4kvivid=true&2Kvivid=true&vivid=2";
-  }
-  let h265Param = "";
-  if (opts.enableH265) {
-    h265Param = "&h265N=true";
-  }
-
-  const params =
-    "?sign=" +
-    sign +
-    "&rateType=3" +
-    "&contId=" +
-    pid +
-    "&timestamp=" +
-    timestamp +
-    "&salt=" +
-    salt +
-    "&flvEnable=true&super4k=true" +
-    h265Param +
-    hdrParam;
-
-  const url = `${MIGU_PLAY_BASE}/playurl/v1/play/playurl${params}`;
+  const url = `${MIGU_PLAY_BASE}/playurl/v1/play/playurl?${query}`;
   logger.trace(`[migu_client] fetchPlaybackUrl720p: ${url}`);
   const raw = await fetchUrl(url, { headers }, timeout);
   return validateOrFallback(
