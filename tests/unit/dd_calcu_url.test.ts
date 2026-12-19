@@ -141,6 +141,40 @@ describe("dd_calcu_url", () => {
 
       expect(result).toContain("&ddCalcu=");
     });
+
+    it("does not leak custom urlUserId state into subsequent calls with empty urlUserId", () => {
+      const puDataUrl = "http://example.com/video&puData=abcdefghijklmnop";
+      const androidBefore = getDdCalcuUrl(
+        puDataUrl,
+        "1234567890",
+        "android",
+        "3",
+        "",
+      );
+      const h5Before = getDdCalcuUrl(puDataUrl, "1234567890", "h5", "3", "");
+
+      const userIdWithKeyDigitAtIndex7 = "123456709";
+      const customResult = getDdCalcuUrl(
+        puDataUrl,
+        "1234567890",
+        "android",
+        "3",
+        userIdWithKeyDigitAtIndex7,
+      );
+      expect(customResult).not.toBe(androidBefore);
+
+      const androidAfter = getDdCalcuUrl(
+        puDataUrl,
+        "1234567890",
+        "android",
+        "3",
+        "",
+      );
+      const h5After = getDdCalcuUrl(puDataUrl, "1234567890", "h5", "3", "");
+
+      expect(androidAfter).toBe(androidBefore);
+      expect(h5After).toBe(h5Before);
+    });
   });
 
   describe("getDdCalcuUrl720p", () => {
